@@ -12,15 +12,20 @@ export function Login() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setMsg(null);
-    const res = mode === 'in'
-      ? await supabase.auth.signInWithPassword({ email, password })
-      : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } });
-    setBusy(false);
-    if (res.error) { setMsg({ tone: 'bad', text: res.error.message }); return; }
-    if (mode === 'up' && !res.data.session) {
-      setMsg({ tone: 'good', text: 'Check your email and click the confirmation link, then sign in here.' });
-      setMode('in');
+    if (mode === 'up') {
+      const up = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } });
+      if (up.error) {
+        setBusy(false);
+        const closed = /database error|sign-ups are closed/i.test(up.error.message);
+        setMsg({ tone: 'bad', text: closed ? 'This email is not allowed to use this app.' : up.error.message });
+        return;
+      }
+      if (up.data.session) { setBusy(false); return; }
     }
+    // Approved emails are confirmed automatically, so sign straight in
+    const res = await supabase.auth.signInWithPassword({ email, password });
+    setBusy(false);
+    if (res.error) setMsg({ tone: 'bad', text: res.error.message });
   }
 
   return (

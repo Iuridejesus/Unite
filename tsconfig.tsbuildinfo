@@ -1,1 +1,0 @@
-{"root":["./src/main.tsx","./src/components/Icon.tsx","./src/components/Layout.tsx","./src/components/ui.tsx","./src/lib/calc.ts","./src/lib/data.tsx","./src/lib/supabase.ts","./src/lib/types.ts","./src/pages/ClientDashboard.tsx","./src/pages/Home.tsx","./src/pages/Login.tsx","./src/pages/Onboarding.tsx","./src/pages/Programmes.tsx","./src/pages/Sessions.tsx"],"version":"5.6.2"}
