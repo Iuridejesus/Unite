@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { save, useData } from '../lib/data';
+import { ensureExercise, save, useData } from '../lib/data';
 import { supabase } from '../lib/supabase';
 import { addDays, exName, fmtDate, kg, roundTo, todayISO } from '../lib/calc';
 import { PHASES, type TemplateItem, type TemplatePhase } from '../lib/types';
-import { Card, ErrorNote } from '../components/ui';
+import { Card, ErrorNote, ExerciseInput } from '../components/ui';
 import { Icon } from '../components/Icon';
 
 function nextMonday(): string {
@@ -77,9 +77,10 @@ export function Programmes() {
 
   const addItem = () => run(async () => {
     if (!phase) return;
-    if (!row.exercise || !row.order) throw new Error('Pick an exercise and an order (e.g. A1).');
+    if (!row.exercise.trim() || !row.order) throw new Error('Type an exercise and an order (e.g. A1).');
+    const exerciseId = await ensureExercise(data, row.exercise);
     await save(() => supabase.from('template_items').insert({
-      phase_id: phase.id, day: curDay, order_label: row.order.toUpperCase(), exercise_id: row.exercise,
+      phase_id: phase.id, day: curDay, order_label: row.order.toUpperCase(), exercise_id: exerciseId,
       sets: row.sets ? Number(row.sets) : null, reps: row.reps || null, weekly_increase_kg: Number(row.inc) || 0, notes: row.notes || null,
     }), reload);
     setRow({ ...row, order: '', notes: '' });
@@ -212,8 +213,8 @@ export function Programmes() {
                       ))}
                       <tr>
                         <td><input className="inp" style={{ width: 60 }} placeholder="A1" aria-label="Order" value={row.order} onChange={(e) => setRow({ ...row, order: e.target.value })} /></td>
-                        <td><select className="inp" aria-label="Exercise" value={row.exercise} onChange={(e) => setRow({ ...row, exercise: e.target.value })}>
-                          <option value="">Exercise…</option>{data.exercises.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></td>
+                        <td><ExerciseInput id="tpl-ex" className="inp" style={{ minWidth: 190 }} value={row.exercise}
+                          names={data.exercises.map((e) => e.name)} onChange={(v) => setRow({ ...row, exercise: v })} /></td>
                         <td><input className="inp" style={{ width: 56 }} aria-label="Sets" value={row.sets} onChange={(e) => setRow({ ...row, sets: e.target.value })} /></td>
                         <td><input className="inp" style={{ width: 64 }} aria-label="Reps" value={row.reps} onChange={(e) => setRow({ ...row, reps: e.target.value })} /></td>
                         <td><input className="inp" style={{ width: 70 }} aria-label="Add each week (kg)" value={row.inc} onChange={(e) => setRow({ ...row, inc: e.target.value })} /></td>

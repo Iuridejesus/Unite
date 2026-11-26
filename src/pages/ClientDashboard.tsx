@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { save, useData } from '../lib/data';
+import { ensureExercise, save, useData } from '../lib/data';
 import { supabase } from '../lib/supabase';
 import {
   bookingsFor, currentPhase, exName, fmtDate, fmtDayTime, kg, londonDate, packageInfo, phaseEnd, phaseWeek, todayISO,
 } from '../lib/calc';
 import type { ClientStatus, SessionLog } from '../lib/types';
-import { Avatar, Badge, Bar, Card, ErrorNote, Sparkline, statusTone } from '../components/ui';
+import { Avatar, Badge, Bar, Card, ErrorNote, ExerciseInput, Sparkline, statusTone } from '../components/ui';
 import { Icon } from '../components/Icon';
 
 function LiftChart({ series }: { series: { name: string; pts: { d: string; v: number }[] }[] }) {
@@ -83,11 +83,12 @@ export function ClientDashboard() {
   }
 
   const addLog = () => run(async () => {
-    if (!log.exercise) throw new Error('Pick an exercise.');
+    if (!log.exercise.trim()) throw new Error('Type or pick an exercise.');
+    const exerciseId = await ensureExercise(data, log.exercise);
     const booking = p.completed.concat(p.ahead).find((b) => londonDate(b.starts_at) === log.date);
     const ph = phases.find((x) => x.start_date <= log.date && phaseEnd(x) >= log.date);
     await save(() => supabase.from('session_log').insert({
-      client_id: client.id, performed_on: log.date, exercise_id: log.exercise, setmore_id: booking?.setmore_id ?? null,
+      client_id: client.id, performed_on: log.date, exercise_id: exerciseId, setmore_id: booking?.setmore_id ?? null,
       phase_name: ph?.phase_name ?? null, sets: log.sets ? Number(log.sets) : null, reps: log.reps ? Number(log.reps) : null,
       weight_kg: log.weight ? Number(log.weight) : null, rpe: log.rpe ? Number(log.rpe) : null, notes: log.notes || null,
     }), reload);
@@ -96,8 +97,9 @@ export function ClientDashboard() {
 
   const addGoal = () => run(async () => {
     if (!goal.title) throw new Error('Give the goal a name, e.g. "Squat 100 kg".');
+    const goalExerciseId = goal.exercise.trim() ? await ensureExercise(data, goal.exercise) : null;
     await save(() => supabase.from('goals').insert({
-      client_id: client.id, title: goal.title, exercise_id: goal.exercise || null,
+      client_id: client.id, title: goal.title, exercise_id: goalExerciseId,
       target_kg: goal.target ? Number(goal.target) : null, target_date: goal.date || null,
     }), reload);
     setGoal({ title: '', exercise: '', target: '', date: '' });
@@ -173,8 +175,9 @@ export function ClientDashboard() {
       <Card title="Log a session" icon="plus">
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10, alignItems: 'end' }}>
           <label className="field">Date<input type="date" value={log.date} onChange={(e) => setLog({ ...log, date: e.target.value })} /></label>
-          <label className="field" style={{ gridColumn: 'span 2' }}>Exercise<select value={log.exercise} onChange={(e) => setLog({ ...log, exercise: e.target.value })}>
-            <option value="">Pick…</option>{data.exercises.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
+          <div className="field" style={{ gridColumn: 'span 2' }}>Exercise
+            <ExerciseInput id="log-ex" value={log.exercise} names={data.exercises.map((e) => e.name)}
+              onChange={(v) => setLog({ ...log, exercise: v })} /></div>
           <label className="field">Sets<input type="number" min={1} value={log.sets} onChange={(e) => setLog({ ...log, sets: e.target.value })} /></label>
           <label className="field">Reps<input type="number" min={1} value={log.reps} onChange={(e) => setLog({ ...log, reps: e.target.value })} /></label>
           <label className="field">Weight (kg)<input type="number" step="0.25" min={0} value={log.weight} onChange={(e) => setLog({ ...log, weight: e.target.value })} /></label>
@@ -232,8 +235,9 @@ export function ClientDashboard() {
           })}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8, alignItems: 'end' }}>
             <label className="field" style={{ gridColumn: 'span 2' }}>New goal<input placeholder="e.g. Squat 100 kg" value={goal.title} onChange={(e) => setGoal({ ...goal, title: e.target.value })} /></label>
-            <label className="field">Exercise<select value={goal.exercise} onChange={(e) => setGoal({ ...goal, exercise: e.target.value })}>
-              <option value="">None</option>{data.exercises.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
+            <div className="field">Exercise (optional)
+              <ExerciseInput id="goal-ex" value={goal.exercise} names={data.exercises.map((e) => e.name)} placeholder="e.g. Deadlift"
+                onChange={(v) => setGoal({ ...goal, exercise: v })} /></div>
             <label className="field">Target kg<input type="number" value={goal.target} onChange={(e) => setGoal({ ...goal, target: e.target.value })} /></label>
             <label className="field">By<input type="date" value={goal.date} onChange={(e) => setGoal({ ...goal, date: e.target.value })} /></label>
             <button type="button" className="btn small" disabled={busy} onClick={addGoal}>Add goal</button>

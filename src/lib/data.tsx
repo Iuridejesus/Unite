@@ -63,6 +63,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
 export const useData = () => useContext(Ctx);
 
+/** Find an exercise by name (any capitalisation), or add it to the list. Returns its id. */
+export async function ensureExercise(data: AppData, typed: string): Promise<string> {
+  const name = typed.trim().replace(/\s+/g, ' ');
+  if (!name) throw new Error('Type an exercise name.');
+  const found = data.exercises.find((e) => e.name.toLowerCase() === name.toLowerCase());
+  if (found) return found.id;
+  const { data: row, error } = await supabase.from('exercises').insert({ name, is_main_lift: false }).select('id').single();
+  if (error) throw new Error(`Couldn't add "${name}": ${error.message}`);
+  return row.id as string;
+}
+
 /** Run a Supabase write, then reload everything. Throws a readable error. */
 export async function save(
   fn: () => PromiseLike<{ error: { message: string } | null }>,

@@ -68,6 +68,21 @@ export function statusTone(status: string): 'green' | 'grey' | 'amber' | 'blue' 
   return status === 'Active' ? 'green' : status === 'Paused' ? 'amber' : status === 'Onboarding' ? 'blue' : 'grey';
 }
 
+/** Type any exercise; existing ones are suggested as you type. New names are added when you save. */
+export function ExerciseInput({ value, onChange, names, id, placeholder = 'Type or pick an exercise', className = '', style }: {
+  value: string; onChange: (v: string) => void; names: string[]; id: string; placeholder?: string; className?: string; style?: React.CSSProperties;
+}) {
+  const isNew = value.trim() !== '' && !names.some((n) => n.toLowerCase() === value.trim().toLowerCase());
+  return (
+    <span style={{ display: 'flex', flexDirection: 'column', gap: 2, ...style }}>
+      <input className={className} list={id + '-list'} value={value} placeholder={placeholder} autoComplete="off"
+        onChange={(e) => onChange(e.target.value)} aria-label="Exercise" />
+      <datalist id={id + '-list'}>{names.map((n) => <option key={n} value={n} />)}</datalist>
+      {isNew && <span className="small" style={{ color: 'var(--green)', fontWeight: 500 }}>New – will be added to your exercise list</span>}
+    </span>
+  );
+}
+
 export function ErrorNote({ error }: { error: string | null }) {
   if (!error) return null;
   return <div className="banner bad" role="alert"><Icon name="alert" />{error}</div>;
