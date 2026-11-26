@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { Icon } from './Icon';
 import { useData } from '../lib/data';
@@ -12,7 +13,14 @@ const NAV = [
 ];
 
 export function Layout() {
-  const { data, error } = useData();
+  const { data, error, reload } = useData();
+  const [syncing, setSyncing] = useState(false);
+  async function syncNow() {
+    setSyncing(true);
+    await supabase.functions.invoke('setmore-sync').catch(() => undefined); // result is recorded in sync_runs
+    await reload();
+    setSyncing(false);
+  }
   const sync = data?.lastSync;
   const syncedAt = sync?.finished_at ?? sync?.started_at;
   return (
@@ -43,7 +51,9 @@ export function Layout() {
             {syncedAt && <span>Last synced {new Date(syncedAt).toLocaleString('en-GB', { timeZone: 'Europe/London', dateStyle: 'short', timeStyle: 'short' })}</span>}
             {sync?.ok === false && sync.message && <span>{sync.message}</span>}
           </div>
-          <span className="side-small">Book, move and cancel in Setmore. This app only reads from it.</span>
+          <button type="button" className="side-link" style={{ background: 'rgba(255,255,255,0.12)', justifyContent: 'center' }}
+            disabled={syncing} onClick={syncNow}><Icon name="sync" />{syncing ? 'Syncing…' : 'Sync now'}</button>
+          <span className="side-small">Book, move and cancel in Setmore. This app only reads from it and checks every 10 minutes.</span>
         </div>
 
         <button type="button" className="side-link signout" onClick={() => supabase.auth.signOut()}>
