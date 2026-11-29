@@ -17,7 +17,7 @@ export function Layout() {
   const [syncing, setSyncing] = useState(false);
   async function syncNow() {
     setSyncing(true);
-    await supabase.functions.invoke('setmore-sync').catch(() => undefined); // result is recorded in sync_runs
+    // Bookings are copied from Setmore by the scheduled morning/evening refresh; this just reloads the latest copy.
     await reload();
     setSyncing(false);
   }
@@ -52,8 +52,8 @@ export function Layout() {
             {sync?.ok === false && sync.message && <span>{sync.message}</span>}
           </div>
           <button type="button" className="side-link" style={{ background: 'rgba(255,255,255,0.12)', justifyContent: 'center' }}
-            disabled={syncing} onClick={syncNow}><Icon name="sync" />{syncing ? 'Syncing…' : 'Sync now'}</button>
-          <span className="side-small">Book, move and cancel in Setmore. This app only reads from it and checks every 10 minutes.</span>
+            disabled={syncing} onClick={syncNow}><Icon name="sync" />{syncing ? 'Checking…' : 'Check for updates'}</button>
+          <span className="side-small">Book, move and cancel in Setmore. Bookings are copied into this app every morning and evening.</span>
         </div>
 
         <button type="button" className="side-link signout" onClick={() => supabase.auth.signOut()}>
