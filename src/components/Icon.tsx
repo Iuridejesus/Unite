@@ -21,6 +21,7 @@ const PATHS: Record<string, string> = {
   logout: 'M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   back: 'M15 18l-6-6 6-6',
+  merge: 'M4 21c0-6 8-6 8-12M20 21c0-6-8-6-8-12M12 10V2.5M7.5 7 12 2.5 16.5 7',
 };
 
 export function Icon({ name, size = 18, stroke = 2, className, style }: {

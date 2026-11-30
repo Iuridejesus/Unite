@@ -119,3 +119,16 @@ export function exName(data: AppData, id: string): string {
 export function roundTo(n: number, step = 1.25): number {
   return Math.round(n / step) * step;
 }
+
+/** Keys "day|letter" for order letters used by 2+ exercises on the same day (A1 + A2 = superset). */
+export function supersetKeys(items: { day: number; order_label: string }[]): Set<string> {
+  const count = new Map<string, number>();
+  for (const i of items) {
+    const k = `${i.day}|${i.order_label.trim().charAt(0).toUpperCase()}`;
+    count.set(k, (count.get(k) ?? 0) + 1);
+  }
+  return new Set([...count].filter(([, n]) => n > 1).map(([k]) => k));
+}
+export function isSuperset(keys: Set<string>, i: { day: number; order_label: string }): boolean {
+  return keys.has(`${i.day}|${i.order_label.trim().charAt(0).toUpperCase()}`);
+}

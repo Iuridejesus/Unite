@@ -3,10 +3,10 @@ import { Link, useParams } from 'react-router-dom';
 import { ensureExercise, save, useData } from '../lib/data';
 import { supabase } from '../lib/supabase';
 import {
-  bookingsFor, currentPhase, exName, fmtDate, fmtDayTime, kg, londonDate, packageInfo, phaseEnd, phaseWeek, todayISO,
+  bookingsFor, currentPhase, isSuperset, supersetKeys, exName, fmtDate, fmtDayTime, kg, londonDate, packageInfo, phaseEnd, phaseWeek, todayISO,
 } from '../lib/calc';
 import type { ClientStatus, SessionLog } from '../lib/types';
-import { Avatar, Badge, Bar, Card, ErrorNote, ExerciseInput, Sparkline, statusTone } from '../components/ui';
+import { Avatar, Badge, Bar, Card, ErrorNote, ExerciseInput, OrderLabel, Sparkline, statusTone } from '../components/ui';
 import { Icon } from '../components/Icon';
 
 function LiftChart({ series }: { series: { name: string; pts: { d: string; v: number }[] }[] }) {
@@ -61,6 +61,7 @@ export function ClientDashboard() {
   const shown = phases.find((x) => x.id === viewPhaseId) ?? cur ?? phases[0] ?? null;
   const plan = shown ? data.planItems.filter((i) => i.client_phase_id === shown.id).sort((a, b) => a.day - b.day || a.order_label.localeCompare(b.order_label)) : [];
   const week = shown && shown.id === cur?.id ? phaseWeek(shown) : null;
+  const planSs = supersetKeys(plan);
   const progress = cur ? Math.min(1, Math.max(0, (new Date(todayISO()).getTime() - new Date(cur.start_date).getTime()) / (cur.weeks * 7 * 86400000))) : 0;
 
   const mainLifts = data.exercises.filter((e) => e.is_main_lift);
@@ -201,7 +202,7 @@ export function ClientDashboard() {
                   {plan.map((i, idx) => (
                     <tr key={i.id} className={'plan-row' + (i.order_label.charCodeAt(0) % 2 === 1 ? ' shade' : '') + (idx > 0 && plan[idx - 1].day !== i.day ? ' daybreak' : '')}>
                       <td className="muted">Day {i.day}</td>
-                      <td className="c" style={{ fontWeight: 900 }}>{i.order_label}</td>
+                      <td className="c"><OrderLabel label={i.order_label} superset={isSuperset(planSs, i)} /></td>
                       <td style={{ fontWeight: 700 }}>{exName(data, i.exercise_id)}</td>
                       <td className="c">{i.sets ?? '–'}</td><td className="c">{i.reps ?? '–'}</td>
                       {Array.from({ length: shown.weeks }, (_, w) => (

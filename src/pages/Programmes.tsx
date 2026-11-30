@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ensureExercise, save, useData } from '../lib/data';
 import { supabase } from '../lib/supabase';
-import { addDays, exName, fmtDate, kg, roundTo, todayISO } from '../lib/calc';
+import { addDays, exName, fmtDate, isSuperset, kg, roundTo, supersetKeys, todayISO } from '../lib/calc';
 import { PHASES, type TemplateItem, type TemplatePhase } from '../lib/types';
-import { Card, ErrorNote, ExerciseInput } from '../components/ui';
+import { Card, ErrorNote, ExerciseInput, OrderLabel } from '../components/ui';
 import { Icon } from '../components/Icon';
 
 function nextMonday(): string {
@@ -36,6 +36,7 @@ export function Programmes() {
   const itemsOf = (phaseId: string): TemplateItem[] => (data?.templateItems ?? []).filter((i) => i.phase_id === phaseId)
     .sort((a, b) => a.day - b.day || a.order_label.localeCompare(b.order_label));
   const items = phase ? itemsOf(phase.id) : [];
+  const ssKeys = supersetKeys(items);
   const days = Array.from(new Set([...items.map((i) => i.day), ...(extraDay ? [extraDay] : [])])).sort();
   if (!days.length) days.push(1);
   const curDay = days.includes(day) ? day : days[0];
@@ -202,7 +203,7 @@ export function Programmes() {
                     <tbody>
                       {items.filter((i) => i.day === curDay).map((i) => (
                         <tr key={i.id} className={'plan-row' + (i.order_label.charCodeAt(0) % 2 === 1 ? ' shade' : '')}>
-                          <td className="c" style={{ fontWeight: 900, color: 'var(--navy)' }}>{i.order_label}</td>
+                          <td className="c"><OrderLabel label={i.order_label} superset={isSuperset(ssKeys, i)} /></td>
                           <td style={{ fontWeight: 700 }}>{exName(data, i.exercise_id)}</td>
                           <td className="c">{i.sets ?? '–'}</td>
                           <td className="c">{i.reps ?? '–'}</td>
@@ -224,7 +225,7 @@ export function Programmes() {
                     </tbody>
                   </table>
                 </div>
-                <span className="muted small">A1 on its own = single exercise. A1 + A2 = superset, done back to back. Shaded rows show the blocks.</span>
+                <span className="muted small">A1 on its own = single exercise. A1 + A2 = superset, done back to back (shown with the merge arrow).</span>
               </>
             )}
           </Card>

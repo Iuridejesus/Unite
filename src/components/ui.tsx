@@ -115,3 +115,14 @@ export function ErrorNote({ error }: { error: string | null }) {
   if (!error) return null;
   return <div className="banner bad" role="alert"><Icon name="alert" />{error}</div>;
 }
+
+/** Order label (A1, A2…) with a merge arrow when it is part of a superset. */
+export function OrderLabel({ label, superset }: { label: string; superset: boolean }) {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 900, color: 'var(--navy)' }}>
+      {label}
+      {superset && <span title="Superset – done back to back" style={{ display: 'inline-flex', color: 'var(--blue)' }}>
+        <Icon name="merge" size={20} stroke={2.6} /><span className="sr-only">superset</span></span>}
+    </span>
+  );
+}
