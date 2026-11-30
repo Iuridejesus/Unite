@@ -4,7 +4,7 @@ import { ensureExercise, save, useData } from '../lib/data';
 import { supabase } from '../lib/supabase';
 import { addDays, currentPhase, exName, fmtDate, phaseEnd, todayISO } from '../lib/calc';
 import {
-  HOW_TO, ZONES, dsi as calcDsi, epley, brzycki, lander, estimate1RM, powerWatts, rateDSI, rateEPR, rateRSI,
+  FORMULAS, HOW_TO, ZONES, dsi as calcDsi, epley, brzycki, lander, estimate1RM, powerWatts, rateDSI, rateEPR, rateRSI,
   round1, round25, rsi as calcRsi, trainingFocus, type Formula,
 } from '../lib/strength';
 import type { Test, TestLift } from '../lib/types';
@@ -216,13 +216,16 @@ export function Testing() {
           <Card title={<>Strength – rep-max test <HowTo k="strength" open={!!info.strength} onToggle={() => toggle('strength')} /></>} icon="dumbbell"
             action={<div className="row-gap" style={{ flexWrap: 'wrap' }}>
               <label className="row-gap small muted">Test date<input type="date" className="inp" value={form.tested_on} onChange={(e) => setForm({ ...form, tested_on: e.target.value })} /></label>
-              <div className="seg">{([['avg', 'Average of 3'], ['epley', 'Epley'], ['brzycki', 'Brzycki'], ['lander', 'Lander']] as [Formula, string][]).map(([k, l]) =>
-                <button type="button" key={k} className={form.formula === k ? 'on' : ''} onClick={() => setForm({ ...form, formula: k })}>{l}</button>)}</div>
+              <span className="row-gap small muted">Method <HowTo k="methods" open={!!info.methods} onToggle={() => toggle('methods')} /></span>
+              <div className="seg" role="radiogroup" aria-label="1RM method">{FORMULAS.map((f) =>
+                <button type="button" key={f.key} role="radio" aria-checked={form.formula === f.key} title={`${f.label} (${f.name}) – ${f.best}`}
+                  className={form.formula === f.key ? 'on' : ''} onClick={() => setForm({ ...form, formula: f.key })}>{f.label}</button>)}</div>
             </div>}>
+            {info.methods && <HowToPanel k="methods" />}
             {info.strength && <HowToPanel k="strength" />}
             <div className="table-wrap">
               <table className="t" style={{ minWidth: 820, fontSize: 13 }}>
-                <thead><tr><th>Lift</th><th>Weight (kg)</th><th>Reps</th><th className="c">Epley</th><th className="c">Brzycki</th><th className="c">Lander</th><th className="c">Estimated 1RM</th><th><span className="sr-only">Remove</span></th></tr></thead>
+                <thead><tr><th>Lift</th><th>Weight (kg)</th><th>Reps</th><th className="c">Standard<br /><span className="muted" style={{ fontWeight: 400 }}>(Epley)</span></th><th className="c">Cautious<br /><span className="muted" style={{ fontWeight: 400 }}>(Brzycki)</span></th><th className="c">Middle<br /><span className="muted" style={{ fontWeight: 400 }}>(Lander)</span></th><th className="c">Estimated 1RM<br /><span className="muted" style={{ fontWeight: 400 }}>({FORMULAS.find((f) => f.key === form.formula)?.label})</span></th><th><span className="sr-only">Remove</span></th></tr></thead>
                 <tbody>
                   {liveLifts.map((l, i) => (
                     <tr key={i}>
@@ -247,8 +250,9 @@ export function Testing() {
               <span className="muted small">Back Squat and Power Clean are used for the EPR.</span>
             </div>
             <div className="banner info small" style={{ display: 'block', lineHeight: 1.6 }}>
-              <strong>Epley</strong> = W × (1 + reps/30) – best for low–moderate reps · <strong>Brzycki</strong> = W × 36/(37 − reps) – conservative, strong around 5 reps ·
-              {' '}<strong>Lander</strong> = 100W/(101.3 − 2.67123 × reps) – middle ground · <strong>10RM quick estimate</strong> = 10RM ÷ 0.75 (used with "Average" when reps = 10). Most accurate with 2–10 reps.
+              <strong>How the estimate works:</strong> one hard set of 2–10 reps is turned into an estimated one-rep max, so the client never has to lift a true max.
+              {' '}<strong>Standard</strong> is a good all-rounder · <strong>Cautious</strong> gives the lowest number (safest for newer lifters) ·
+              {' '}<strong>Middle</strong> sits in between · <strong>Average</strong> uses all three and is recommended. Tap the ⓘ next to "Method" for how to test.
             </div>
           </Card>
 

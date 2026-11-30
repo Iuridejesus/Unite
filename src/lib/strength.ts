@@ -16,6 +16,13 @@ export function estimate1RM(w: number, r: number, f: Formula): number {
   return (epley(w, r) + brzycki(w, r) + lander(w, r)) / 3;
 }
 
+export const FORMULAS: { key: Formula; label: string; name: string; best: string }[] = [
+  { key: 'avg', label: 'Average', name: 'all three', best: 'Recommended – smooths out the differences' },
+  { key: 'epley', label: 'Standard', name: 'Epley', best: 'Good all-rounder for 2–10 reps' },
+  { key: 'brzycki', label: 'Cautious', name: 'Brzycki', best: 'Gives the lowest number; most accurate around 3–6 reps' },
+  { key: 'lander', label: 'Middle', name: 'Lander', best: 'Sits between the other two' },
+];
+
 export const rsi = (jumpCm: number, contactMs: number) => (jumpCm / 100) / (contactMs / 1000);
 export const dsi = (cmjN: number, imtpN: number) => cmjN / imtpN;
 export const powerWatts = (kg: number, ms: number) => kg * 9.81 * ms;
@@ -69,12 +76,23 @@ export const ZONES: [string, number, number, string][] = [
 ];
 
 export const HOW_TO: Record<string, { steps: string[]; kit?: string }> = {
+  methods: {
+    steps: [
+      'All four methods use the same test: one hard set of 2–10 reps. You never need to lift a true maximum.',
+      'Standard (Epley): a good all-rounder. Best when the set was 2–10 reps.',
+      'Cautious (Brzycki): gives the lowest estimate. Best for sets of about 3–6 reps, or for newer lifters where you want to play safe.',
+      'Middle (Lander): sits between the other two.',
+      'Average (recommended): uses all three, so one formula being off doesn\'t skew the result. A set of exactly 10 reps uses the quick "10-rep max ÷ 0.75" estimate.',
+      'Fewer reps = more accurate. Above 10 reps every method gets less reliable.',
+      'Pick one method and stick with it for each client, so retests compare like for like.',
+    ],
+  },
   strength: {
     steps: ['Warm up 5–10 min, then 2–3 lighter sets of the lift, building up.',
       'Pick a weight they can lift for 3–10 good reps (5 is ideal).',
       'One all-out set: stop when form breaks or the bar slows right down. Record only clean reps.',
       'Rest 3–5 min between lifts. Test the hardest lifts first while fresh.',
-      'Retest with the same lift, rep target and formula each time so results compare.'],
+      'Retest with the same lift, rep target and method each time so results compare.'],
     kit: 'Barbell, plates, rack with safety bars; a spotter for bench and squat.',
   },
   rsi: {
