@@ -183,10 +183,13 @@ export function ClientDashboard() {
               {client.main_goal && <span className="muted small">Goal: {client.main_goal}</span>}</div>
           </div>
         </div>
+        <div className="row-gap" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <Link className="btn" to={`/testing?client=${client.id}`}><Icon name="pulse" size={16} />Testing &amp; performance</Link>
         <label className="field" style={{ minWidth: 160 }}>Status
           <select value={client.status} onChange={(e) => setStatus(e.target.value as ClientStatus)} disabled={busy}>
             {['Onboarding', 'Active', 'Paused', 'Finished'].map((s) => <option key={s}>{s}</option>)}
           </select></label>
+        </div>
       </div>
       <ErrorNote error={error} />
 

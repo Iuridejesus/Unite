@@ -10,6 +10,7 @@ const NAV = [
   { to: '/sessions', label: 'Session Tracker', icon: 'calcheck' },
   { to: '/onboarding', label: 'Client Onboarding', icon: 'onboard' },
   { to: '/programmes', label: 'Programme Builder', icon: 'programme' },
+  { to: '/testing', label: 'Testing & Performance', icon: 'pulse' },
 ];
 
 export function Layout() {

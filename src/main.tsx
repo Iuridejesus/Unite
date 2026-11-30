@@ -11,6 +11,7 @@ import { Sessions } from './pages/Sessions';
 import { Onboarding } from './pages/Onboarding';
 import { Programmes } from './pages/Programmes';
 import { ClientDashboard } from './pages/ClientDashboard';
+import { Testing } from './pages/Testing';
 import './styles.css';
 
 function App() {
@@ -32,6 +33,7 @@ function App() {
             <Route path="/onboarding" element={<Onboarding />} />
             <Route path="/programmes" element={<Programmes />} />
             <Route path="/clients/:id" element={<ClientDashboard />} />
+            <Route path="/testing" element={<Testing />} />
             <Route path="*" element={<Home />} />
           </Route>
         </Routes>

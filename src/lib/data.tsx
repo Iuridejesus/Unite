@@ -27,7 +27,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     try {
       const [clients, packages, bookings, bookingClients, exercises, goals, templates, templatePhases, templateItems,
-        clientPhases, planItems, sessionLog, syncRuns] = await Promise.all([
+        clientPhases, planItems, sessionLog, tests, testLifts, syncRuns] = await Promise.all([
         all<AppData['clients'][number]>('clients', 'name'),
         all<AppData['packages'][number]>('packages', 'start_date'),
         all<AppData['bookings'][number]>('bookings', 'starts_at'),
@@ -40,12 +40,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
         all<AppData['clientPhases'][number]>('client_phases', 'start_date'),
         all<AppData['planItems'][number]>('client_plan_items'),
         all<AppData['sessionLog'][number]>('session_log', 'performed_on'),
+        all<AppData['tests'][number]>('tests', 'tested_on'),
+        all<AppData['testLifts'][number]>('test_lifts'),
         supabase.from('sync_runs').select('*').order('started_at', { ascending: false }).limit(1)
           .then(({ data, error }) => { if (error) throw new Error(error.message); return data ?? []; }),
       ]);
       setData({
         clients, packages, bookings: bookings.filter((b) => !b.removed_at), bookingClients, exercises, goals,
-        templates, templatePhases, templateItems, clientPhases, planItems, sessionLog,
+        templates, templatePhases, templateItems, clientPhases, planItems, sessionLog, tests, testLifts,
         lastSync: (syncRuns[0] as AppData['lastSync']) ?? null,
       });
       setError(null);

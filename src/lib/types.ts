@@ -124,6 +124,30 @@ export interface SessionLog {
   e1rm: number | null;
 }
 
+export interface Test {
+  id: string;
+  client_id: string;
+  tested_on: string;
+  formula: 'avg' | 'epley' | 'brzycki' | 'lander';
+  rsi_jump_cm: number | null;
+  rsi_contact_ms: number | null;
+  dsi_cmj_n: number | null;
+  dsi_imtp_n: number | null;
+  power_load_kg: number | null;
+  power_velocity: number | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface TestLift {
+  id: string;
+  test_id: string;
+  exercise_id: string;
+  weight_kg: number | null;
+  reps: number | null;
+  est_1rm: number | null;
+}
+
 export interface SyncRun {
   id: number;
   started_at: string;
@@ -148,6 +172,8 @@ export interface AppData {
   clientPhases: ClientPhase[];
   planItems: ClientPlanItem[];
   sessionLog: SessionLog[];
+  tests: Test[];
+  testLifts: TestLift[];
   lastSync: SyncRun | null;
 }
 
