@@ -57,6 +57,7 @@ export function ClientDashboard() {
   const [newDay, setNewDay] = useState(1);
   const [entriesFor, setEntriesFor] = useState<string | 'all' | null>(null);
   const [manageEx, setManageEx] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const openEntries = (id: string | 'all') => { setEntriesFor(id); setTimeout(() => document.getElementById('entries')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); };
 
   const client = data?.clients.find((c) => c.id === id);
@@ -251,9 +252,56 @@ export function ClientDashboard() {
         </div>
       </Card>
 
-      <Card id="plan" title="Programme plan" icon="list" action={phases.length > 0 && (
-        <div className="seg">{phases.map((x) => <button type="button" key={x.id} className={x.id === shown?.id ? 'on' : ''} onClick={() => { setViewPhaseId(x.id); setPlanEdit(false); setEditPlanItemId(null); }}>
-          {x.phase_name}{x.id === cur?.id ? ' (current)' : ''}</button>)}</div>)}>
+      <Card id="plan" title="Programme plan" icon="list" action={
+        <div className="row-gap" style={{ flexWrap: 'wrap' }}>
+          <button type="button" className={'btn small' + (showHistory ? ' blue' : '')} onClick={() => setShowHistory(!showHistory)}>
+            <Icon name="clock" size={16} />Programme history{phases.length ? ` (${phases.length})` : ''}</button>
+          <Link className="btn primary small" to={`/programmes?client=${client.id}`}><Icon name="plus" size={16} stroke={2.4} />Assign programme</Link>
+        </div>}>
+        {showHistory && (
+          <div style={{ border: '1px solid var(--line2)', borderRadius: 8, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <h4 className="card-title" style={{ fontSize: 14 }}><Icon name="clock" size={16} />Programme history</h4>
+            {phases.length === 0 ? <p className="muted" style={{ margin: 0 }}>No programmes assigned yet.</p> : (
+              <div className="table-wrap">
+                <table className="t" style={{ minWidth: 760, fontSize: 13 }}>
+                  <thead><tr><th>Phase</th><th>From template</th><th>Dates</th><th className="c">Weeks</th><th className="c">Exercises</th>
+                    <th className="c">Sessions</th><th className="c">Logged</th><th>Status</th><th><span className="sr-only">View</span></th></tr></thead>
+                  <tbody>
+                    {[...phases].sort((a, b) => b.start_date.localeCompare(a.start_date)).map((x) => {
+                      const end = phaseEnd(x);
+                      const t = todayISO();
+                      const status = x.start_date > t ? 'Upcoming' : end < t ? 'Completed' : 'Current';
+                      const nowIso = new Date().toISOString();
+                      const sessions = bookingsFor(data, client.id).filter((b) => { const d = londonDate(b.starts_at); return d >= x.start_date && d <= end && b.starts_at <= nowIso; }).length;
+                      const logged = new Set(entries.filter((e) => e.performed_on >= x.start_date && e.performed_on <= end).map((e) => e.performed_on)).size;
+                      const tplName = data.templates.find((tp) => tp.id === x.template_id)?.name ?? '–';
+                      return (
+                        <tr key={x.id} className={x.id === shown?.id ? 'sel' : ''}>
+                          <td style={{ fontWeight: 900, color: 'var(--ink)' }}>{x.phase_name}</td>
+                          <td className="muted">{tplName}</td>
+                          <td>{fmtDate(x.start_date)} – {fmtDate(end)}</td>
+                          <td className="c">{x.weeks}</td>
+                          <td className="c">{data.planItems.filter((i) => i.client_phase_id === x.id).length}</td>
+                          <td className="c">{sessions}</td>
+                          <td className="c">{logged}</td>
+                          <td><Badge tone={status === 'Current' ? 'navy' : status === 'Completed' ? 'green' : 'grey'}>{status}</Badge></td>
+                          <td><button type="button" className="btn ghost small" onClick={() => { setViewPhaseId(x.id); setPlanEdit(false); setEditPlanItemId(null); }}>
+                            {x.id === shown?.id ? 'Showing' : 'View plan'}</button></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <span className="muted small">Sessions = Setmore sessions completed during the phase. Logged = days with exercises logged in the app.</span>
+          </div>
+        )}
+        {phases.length > 1 && (
+          <div className="seg">{phases.filter((x) => x.id === shown?.id || phaseEnd(x) >= todayISO()).map((x) => (
+            <button type="button" key={x.id} className={x.id === shown?.id ? 'on' : ''} onClick={() => { setViewPhaseId(x.id); setPlanEdit(false); setEditPlanItemId(null); }}>
+              {x.phase_name}{x.id === cur?.id ? ' (current)' : phaseEnd(x) < todayISO() ? ' (past)' : ''}</button>))}</div>
+        )}
         {!shown ? <div className="banner info">No programme yet. <Link to={`/programmes?client=${client.id}`}>Assign one in the Programme Builder →</Link></div> : (
           <>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
