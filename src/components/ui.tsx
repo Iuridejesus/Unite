@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
 import { initials } from '../lib/calc';
 
@@ -68,17 +68,45 @@ export function statusTone(status: string): 'green' | 'grey' | 'amber' | 'blue' 
   return status === 'Active' ? 'green' : status === 'Paused' ? 'amber' : status === 'Onboarding' ? 'blue' : 'grey';
 }
 
-/** Type any exercise; existing ones are suggested as you type. New names are added when you save. */
-export function ExerciseInput({ value, onChange, names, id, placeholder = 'Type or pick an exercise', className = '', style }: {
+const NEW = '__new__';
+
+/** Exercise dropdown with a "+ Add new exercise…" option that switches to a text box.
+ *  The value is the exercise name; new names are added to the exercise list when the form is saved. */
+export function ExerciseInput({ value, onChange, names, id, placeholder = 'Type the new exercise name', className = '', style }: {
   value: string; onChange: (v: string) => void; names: string[]; id: string; placeholder?: string; className?: string; style?: React.CSSProperties;
 }) {
-  const isNew = value.trim() !== '' && !names.some((n) => n.toLowerCase() === value.trim().toLowerCase());
+  const sorted = [...names].sort((a, b) => a.localeCompare(b));
+  const known = sorted.find((n) => n.toLowerCase() === value.trim().toLowerCase());
+  const [adding, setAdding] = useState(false);
+  const typingNew = !known && (adding || value.trim() !== '');
+
+  if (typingNew) {
+    return (
+      <span style={{ display: 'flex', flexDirection: 'column', gap: 3, ...style }}>
+        <input id={id} className={className} value={value} placeholder={placeholder} autoComplete="off" autoFocus
+          aria-label="New exercise name" onChange={(e) => onChange(e.target.value)} />
+        <span className="small" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          <span style={{ color: 'var(--green)', fontWeight: 500 }}>
+            {value.trim() ? 'New – added to your exercise list when you save' : 'Type the name, e.g. Kettlebell Swing'}
+          </span>
+          <button type="button" className="btn ghost small" style={{ minHeight: 24, padding: '0 6px' }}
+            onClick={() => { setAdding(false); onChange(''); }}>Back to list</button>
+        </span>
+      </span>
+    );
+  }
+
   return (
     <span style={{ display: 'flex', flexDirection: 'column', gap: 2, ...style }}>
-      <input className={className} list={id + '-list'} value={value} placeholder={placeholder} autoComplete="off"
-        onChange={(e) => onChange(e.target.value)} aria-label="Exercise" />
-      <datalist id={id + '-list'}>{names.map((n) => <option key={n} value={n} />)}</datalist>
-      {isNew && <span className="small" style={{ color: 'var(--green)', fontWeight: 500 }}>New – will be added to your exercise list</span>}
+      <select id={id} className={className} value={known ?? ''} aria-label="Exercise"
+        onChange={(e) => {
+          if (e.target.value === NEW) { setAdding(true); onChange(''); }
+          else onChange(e.target.value);
+        }}>
+        <option value="">Pick an exercise…</option>
+        {sorted.map((n) => <option key={n} value={n}>{n}</option>)}
+        <option value={NEW}>+ Add new exercise…</option>
+      </select>
     </span>
   );
 }
