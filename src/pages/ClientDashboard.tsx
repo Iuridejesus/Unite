@@ -256,7 +256,6 @@ export function ClientDashboard() {
         <div className="row-gap" style={{ flexWrap: 'wrap' }}>
           <button type="button" className={'btn small' + (showHistory ? ' blue' : '')} onClick={() => setShowHistory(!showHistory)}>
             <Icon name="clock" size={16} />Programme history{phases.length ? ` (${phases.length})` : ''}</button>
-          <Link className="btn primary small" to={`/programmes?client=${client.id}`}><Icon name="plus" size={16} stroke={2.4} />Assign programme</Link>
         </div>}>
         {showHistory && (
           <div style={{ border: '1px solid var(--line2)', borderRadius: 8, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -296,11 +295,6 @@ export function ClientDashboard() {
             )}
             <span className="muted small">Sessions = Setmore sessions completed during the phase. Logged = days with exercises logged in the app.</span>
           </div>
-        )}
-        {phases.length > 1 && (
-          <div className="seg">{phases.filter((x) => x.id === shown?.id || phaseEnd(x) >= todayISO()).map((x) => (
-            <button type="button" key={x.id} className={x.id === shown?.id ? 'on' : ''} onClick={() => { setViewPhaseId(x.id); setPlanEdit(false); setEditPlanItemId(null); }}>
-              {x.phase_name}{x.id === cur?.id ? ' (current)' : phaseEnd(x) < todayISO() ? ' (past)' : ''}</button>))}</div>
         )}
         {!shown ? <div className="banner info">No programme yet. <Link to={`/programmes?client=${client.id}`}>Assign one in the Programme Builder →</Link></div> : (
           <>
