@@ -9,6 +9,7 @@ import { PHASES, type ClientPhase, type ClientStatus, type SessionLog } from '..
 import { EditRow, numOrNull, type RowValues } from '../components/EditRow';
 import { Avatar, Badge, Bar, Card, ErrorNote, ExerciseInput, OrderLabel, Sparkline, statusTone } from '../components/ui';
 import { Icon } from '../components/Icon';
+import { LogEntries, ManageExercises } from '../components/LogEntries';
 
 function LiftChart({ series }: { series: { name: string; pts: { d: string; v: number }[] }[] }) {
   const all = series.flatMap((s) => s.pts);
@@ -54,6 +55,9 @@ export function ClientDashboard() {
   const [editPlanItemId, setEditPlanItemId] = useState<string | null>(null);
   const [phaseForm, setPhaseForm] = useState({ name: '', start: '', weeks: '', focus: '', shift: true });
   const [newDay, setNewDay] = useState(1);
+  const [entriesFor, setEntriesFor] = useState<string | 'all' | null>(null);
+  const [manageEx, setManageEx] = useState(false);
+  const openEntries = (id: string | 'all') => { setEntriesFor(id); setTimeout(() => document.getElementById('entries')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); };
 
   const client = data?.clients.find((c) => c.id === id);
   const entries: SessionLog[] = useMemo(() => (data?.sessionLog ?? []).filter((s) => s.client_id === id), [data, id]);
@@ -210,7 +214,8 @@ export function ClientDashboard() {
 
       <div className="cols">
         <Card className="col-wide" title="Estimated 1RM by lift (kg)" icon="chart"><LiftChart series={series} /></Card>
-        <Card className="col-side" title="Main lifts" icon="dumbbell">
+        <Card className="col-side" title="Main lifts" icon="dumbbell"
+          action={<button type="button" className="btn ghost small" onClick={() => setManageEx(!manageEx)}>Manage exercises</button>}>
           {series.map((s) => {
             const first = s.pts[0]?.v, best = s.pts.length ? Math.max(...s.pts.map((x) => x.v)) : undefined;
             return (
@@ -218,12 +223,18 @@ export function ClientDashboard() {
                 <span><strong style={{ color: 'var(--blue)' }}>{s.name}</strong><br />
                   <span style={{ fontSize: 24, fontWeight: 900, color: 'var(--navy)' }}>{best != null ? kg(best) : '–'}</span>
                   {first && best ? <span className="small" style={{ color: 'var(--green)', fontWeight: 700 }}> ↑ {Math.round((best / first - 1) * 100)}%</span> : null}</span>
-                <Sparkline values={s.pts.map((x) => x.v)} />
+                <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+                  <Sparkline values={s.pts.map((x) => x.v)} />
+                  {s.pts.length > 0 && <button type="button" className="btn ghost small" style={{ minHeight: 28 }} onClick={() => openEntries(s.id)}>Edit entries</button>}
+                </span>
               </div>
             );
           })}
         </Card>
       </div>
+      {manageEx && <ManageExercises onClose={() => setManageEx(false)} />}
+      {entriesFor && <div id="entries"><LogEntries clientName={client.name} entries={entries}
+        exerciseId={entriesFor === 'all' ? null : entriesFor} onClose={() => setEntriesFor(null)} /></div>}
 
       <Card title="Log a session" icon="plus">
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10, alignItems: 'end' }}>
@@ -353,13 +364,15 @@ export function ClientDashboard() {
             <button type="button" className="btn small" disabled={busy} onClick={addGoal}>Add goal</button>
           </div>
         </Card>
-        <Card className="col-side" id="pbs" title="Personal bests" icon="trophy">
+        <Card className="col-side" id="pbs" title="Personal bests" icon="trophy"
+          action={pbs.length > 0 && <button type="button" className="btn ghost small" onClick={() => openEntries('all')}>Edit all entries</button>}>
           {pbs.length === 0 ? <p className="muted" style={{ margin: 0 }}>Log sessions to see personal bests.</p> : (
-            <table className="t" style={{ fontSize: 13 }}>
-              <thead><tr><th>Exercise</th><th>Best kg</th><th>Best e1RM</th><th>Date</th></tr></thead>
+            <div className="table-wrap"><table className="t" style={{ fontSize: 13 }}>
+              <thead><tr><th>Exercise</th><th>Best kg</th><th>Best e1RM</th><th>Date</th><th><span className="sr-only">Edit</span></th></tr></thead>
               <tbody>{pbs.map((b) => <tr key={b.exId}><td style={{ fontWeight: 700 }}>{b.name}</td><td style={{ fontWeight: 700, color: 'var(--navy)' }}>{kg(b.bestW)}</td>
-                <td>{b.bestE ? `${kg(b.bestE.e1rm)} (${kg(b.bestE.weight_kg)} × ${b.bestE.reps})` : '–'}</td><td className="muted">{b.bestE ? fmtDate(b.bestE.performed_on) : '–'}</td></tr>)}</tbody>
-            </table>)}
+                <td>{b.bestE ? `${kg(b.bestE.e1rm)} (${kg(b.bestE.weight_kg)} × ${b.bestE.reps})` : '–'}</td><td className="muted">{b.bestE ? fmtDate(b.bestE.performed_on) : '–'}</td>
+                <td><button type="button" className="btn ghost small" style={{ minHeight: 28 }} onClick={() => openEntries(b.exId)}>Edit</button></td></tr>)}</tbody>
+            </table></div>)}
         </Card>
       </div>
 
@@ -376,7 +389,9 @@ export function ClientDashboard() {
                 {logged.length === 0 ? <div className="muted small">Nothing logged for this session</div> : (
                   <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
                     {logged.map((s) => <li key={s.id} className="small">{exName(data, s.exercise_id)}: {s.sets ?? '?'} × {s.reps ?? '?'}{s.weight_kg != null ? ` @ ${kg(s.weight_kg)} kg` : ''}{s.rpe ? ` · RPE ${kg(s.rpe)}` : ''}{s.notes ? ` · ${s.notes}` : ''}
-                      {' '}<button type="button" className="btn danger small" style={{ minHeight: 24, padding: '0 6px' }} aria-label="Delete entry" onClick={() => delLog(s.id)}>×</button></li>)}
+                      {' '}<button type="button" className="btn ghost small" style={{ minHeight: 24, padding: '0 6px' }} onClick={() => openEntries(s.exercise_id)}>Edit</button>
+                      <button type="button" className="btn danger small" style={{ minHeight: 24, padding: '0 6px' }} aria-label="Delete entry"
+                        onClick={() => { if (window.confirm(`Delete ${exName(data, s.exercise_id)} on ${fmtDate(s.performed_on)}?`)) delLog(s.id); }}><Icon name="trash" size={14} /></button></li>)}
                   </ul>)}
               </div>
             </div>
