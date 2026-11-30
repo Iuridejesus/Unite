@@ -3,9 +3,10 @@ import { Link, useParams } from 'react-router-dom';
 import { ensureExercise, save, useData } from '../lib/data';
 import { supabase } from '../lib/supabase';
 import {
-  bookingsFor, currentPhase, isSuperset, supersetKeys, exName, fmtDate, fmtDayTime, kg, londonDate, packageInfo, phaseEnd, phaseWeek, todayISO,
+  addDays, bookingsFor, currentPhase, isSuperset, supersetKeys, exName, fmtDate, fmtDayTime, kg, londonDate, packageInfo, phaseEnd, phaseWeek, todayISO,
 } from '../lib/calc';
-import type { ClientStatus, SessionLog } from '../lib/types';
+import { PHASES, type ClientPhase, type ClientStatus, type SessionLog } from '../lib/types';
+import { EditRow, numOrNull, type RowValues } from '../components/EditRow';
 import { Avatar, Badge, Bar, Card, ErrorNote, ExerciseInput, OrderLabel, Sparkline, statusTone } from '../components/ui';
 import { Icon } from '../components/Icon';
 
@@ -49,6 +50,10 @@ export function ClientDashboard() {
   const [viewPhaseId, setViewPhaseId] = useState<string | null>(null);
   const [log, setLog] = useState({ date: todayISO(), exercise: '', sets: '3', reps: '8', weight: '', rpe: '', notes: '' });
   const [goal, setGoal] = useState({ title: '', exercise: '', target: '', date: '' });
+  const [planEdit, setPlanEdit] = useState(false);
+  const [editPlanItemId, setEditPlanItemId] = useState<string | null>(null);
+  const [phaseForm, setPhaseForm] = useState({ name: '', start: '', weeks: '', focus: '', shift: true });
+  const [newDay, setNewDay] = useState(1);
 
   const client = data?.clients.find((c) => c.id === id);
   const entries: SessionLog[] = useMemo(() => (data?.sessionLog ?? []).filter((s) => s.client_id === id), [data, id]);
@@ -104,6 +109,53 @@ export function ClientDashboard() {
       target_kg: goal.target ? Number(goal.target) : null, target_date: goal.date || null,
     }), reload);
     setGoal({ title: '', exercise: '', target: '', date: '' });
+  });
+
+  // ---------- editing an assigned programme ----------
+  function openPlanEdit(p: ClientPhase) {
+    setPhaseForm({ name: p.phase_name, start: p.start_date, weeks: String(p.weeks), focus: p.focus ?? '', shift: true });
+    setPlanEdit(true);
+  }
+  const planFields = async (v: RowValues) => {
+    if (!v.exercise.trim() || !v.order.trim()) throw new Error('Choose an exercise and an order (e.g. A1).');
+    return {
+      order_label: v.order.trim().toUpperCase(), exercise_id: await ensureExercise(data, v.exercise), sets: numOrNull(v.sets),
+      reps: v.reps.trim() || null, start_kg: numOrNull(v.startKg), weekly_increase_kg: numOrNull(v.inc) ?? 0, notes: v.notes.trim() || null,
+    };
+  };
+  const savePlanItem = (itemId: string, v: RowValues) => run(async () => {
+    const f = await planFields(v);
+    await save(() => supabase.from('client_plan_items').update(f).eq('id', itemId), reload);
+    setEditPlanItemId(null);
+  });
+  const addPlanItem = (phaseId: string, v: RowValues) => run(async () => {
+    const f = await planFields(v);
+    await save(() => supabase.from('client_plan_items').insert({ client_phase_id: phaseId, day: newDay, ...f }), reload);
+  });
+  const deletePlanItem = (itemId: string) => run(() => save(() => supabase.from('client_plan_items').delete().eq('id', itemId), reload));
+  const saveClientPhase = (p: ClientPhase) => run(async () => {
+    const weeks = Number(phaseForm.weeks);
+    if (!phaseForm.name.trim()) throw new Error('Give the phase a name.');
+    if (!phaseForm.start) throw new Error('Choose a start date.');
+    if (!Number.isInteger(weeks) || weeks < 1 || weeks > 16) throw new Error('Length must be 1 to 16 weeks.');
+    const { error: e1 } = await supabase.from('client_phases')
+      .update({ phase_name: phaseForm.name.trim(), start_date: phaseForm.start, weeks, focus: phaseForm.focus.trim() || null }).eq('id', p.id);
+    if (e1) throw new Error(e1.message);
+    if (phaseForm.shift) {
+      const later = phases.filter((x) => x.id !== p.id && x.start_date > p.start_date);
+      let next = addDays(phaseForm.start, weeks * 7);
+      for (const x of later) {
+        const { error: e2 } = await supabase.from('client_phases').update({ start_date: next }).eq('id', x.id);
+        if (e2) throw new Error(e2.message);
+        next = addDays(next, x.weeks * 7);
+      }
+    }
+    await reload();
+  });
+  const deleteClientPhase = (p: ClientPhase) => run(async () => {
+    if (!window.confirm(`Delete the ${p.phase_name} phase and its exercises from ${client.name}'s programme?`)) return;
+    await save(() => supabase.from('client_phases').delete().eq('id', p.id), reload);
+    setPlanEdit(false); setViewPhaseId(null);
   });
 
   const delLog = (logId: string) => run(() => save(() => supabase.from('session_log').delete().eq('id', logId), reload));
@@ -189,11 +241,68 @@ export function ClientDashboard() {
       </Card>
 
       <Card id="plan" title="Programme plan" icon="list" action={phases.length > 0 && (
-        <div className="seg">{phases.map((x) => <button type="button" key={x.id} className={x.id === shown?.id ? 'on' : ''} onClick={() => setViewPhaseId(x.id)}>
+        <div className="seg">{phases.map((x) => <button type="button" key={x.id} className={x.id === shown?.id ? 'on' : ''} onClick={() => { setViewPhaseId(x.id); setPlanEdit(false); setEditPlanItemId(null); }}>
           {x.phase_name}{x.id === cur?.id ? ' (current)' : ''}</button>)}</div>)}>
         {!shown ? <div className="banner info">No programme yet. <Link to={`/programmes?client=${client.id}`}>Assign one in the Programme Builder →</Link></div> : (
           <>
-            <span className="muted small">{shown.phase_name}: {fmtDate(shown.start_date)} – {fmtDate(phaseEnd(shown))} · {shown.weeks} weeks</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <span className="muted small">{shown.phase_name}: {fmtDate(shown.start_date)} – {fmtDate(phaseEnd(shown))} · {shown.weeks} weeks</span>
+              {!planEdit && <button type="button" className="btn small" onClick={() => openPlanEdit(shown)}>Edit this phase</button>}
+            </div>
+            {planEdit && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, border: '2px solid var(--blue)', borderRadius: 8, padding: 14 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 10 }}>
+                  <label className="field">Phase name
+                    <input list="client-phase-names" value={phaseForm.name} onChange={(e) => setPhaseForm({ ...phaseForm, name: e.target.value })} />
+                    <datalist id="client-phase-names">{PHASES.map((n) => <option key={n} value={n} />)}</datalist></label>
+                  <label className="field">Start date<input type="date" value={phaseForm.start} onChange={(e) => setPhaseForm({ ...phaseForm, start: e.target.value })} /></label>
+                  <label className="field">Length (weeks)<input type="number" min={1} max={16} style={{ width: 90 }} value={phaseForm.weeks} onChange={(e) => setPhaseForm({ ...phaseForm, weeks: e.target.value })} /></label>
+                  <label className="field" style={{ flex: '1 1 160px' }}>Focus<input value={phaseForm.focus} placeholder="e.g. Heavy 3–5 reps" onChange={(e) => setPhaseForm({ ...phaseForm, focus: e.target.value })} /></label>
+                </div>
+                <label className="row-gap small"><input type="checkbox" checked={phaseForm.shift} onChange={(e) => setPhaseForm({ ...phaseForm, shift: e.target.checked })} />
+                  Move later phases so they still follow on straight after this one</label>
+                <div className="row-gap" style={{ flexWrap: 'wrap' }}>
+                  <button type="button" className="btn blue small" disabled={busy} onClick={() => saveClientPhase(shown)}>Save phase details</button>
+                  <button type="button" className="btn ghost small" onClick={() => { setPlanEdit(false); setEditPlanItemId(null); }}>Done editing</button>
+                  <button type="button" className="btn danger small" disabled={busy} onClick={() => deleteClientPhase(shown)}><Icon name="trash" size={16} />Delete phase</button>
+                </div>
+
+                <h4 className="card-title" style={{ fontSize: 13 }}>Exercises</h4>
+                <div className="table-wrap">
+                  <table className="t" style={{ minWidth: 820, fontSize: 13 }}>
+                    <thead><tr><th>Day</th><th className="c">Order</th><th>Exercise</th><th className="c">Sets</th><th className="c">Reps</th><th className="c">Week 1 kg</th><th className="c">Add each week</th><th>Notes</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                    <tbody>
+                      {plan.map((i) => editPlanItemId === i.id ? (
+                        <EditRow key={i.id} idPrefix={'plan-' + i.id} busy={busy} withStartKg extraCellsBefore={1} names={data.exercises.map((e) => e.name)}
+                          initial={{ order: i.order_label, exercise: exName(data, i.exercise_id), sets: i.sets?.toString() ?? '', reps: i.reps ?? '',
+                            startKg: i.start_kg?.toString() ?? '', inc: String(i.weekly_increase_kg ?? 0), notes: i.notes ?? '' }}
+                          onSave={(v) => savePlanItem(i.id, v)} onCancel={() => setEditPlanItemId(null)} />
+                      ) : (
+                        <tr key={i.id}>
+                          <td className="muted">Day {i.day}</td>
+                          <td className="c"><OrderLabel label={i.order_label} superset={isSuperset(planSs, i)} /></td>
+                          <td style={{ fontWeight: 700 }}>{exName(data, i.exercise_id)}</td>
+                          <td className="c">{i.sets ?? '–'}</td><td className="c">{i.reps ?? '–'}</td>
+                          <td className="c">{i.start_kg != null ? kg(i.start_kg) : '–'}</td>
+                          <td className="c" style={{ color: 'var(--green)', fontWeight: 700 }}>{i.weekly_increase_kg ? `+${kg(i.weekly_increase_kg)} kg` : '–'}</td>
+                          <td className="muted">{i.notes}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            <button type="button" className="btn ghost small" onClick={() => setEditPlanItemId(i.id)}>Edit</button>
+                            <button type="button" className="btn danger small" aria-label={`Remove ${exName(data, i.exercise_id)}`} onClick={() => deletePlanItem(i.id)}><Icon name="trash" size={16} /></button>
+                          </td>
+                        </tr>
+                      ))}
+                      <EditRow key={'new-' + plan.length} idPrefix="plan-new" busy={busy} withStartKg extraCellsBefore={1} names={data.exercises.map((e) => e.name)}
+                        initial={{ order: '', exercise: '', sets: '3', reps: '8', startKg: '', inc: '2.5', notes: '' }}
+                        saveLabel="Add" onSave={(v) => addPlanItem(shown.id, v)} />
+                    </tbody>
+                  </table>
+                </div>
+                <label className="row-gap small">New exercises go on
+                  <select className="inp" value={newDay} onChange={(e) => setNewDay(Number(e.target.value))}>
+                    {[1, 2, 3, 4, 5, 6, 7].map((d) => <option key={d} value={d}>Day {d}</option>)}</select></label>
+              </div>
+            )}
             <div className="table-wrap">
               <table className="t" style={{ minWidth: 900, fontSize: 13 }}>
                 <thead><tr><th>Day</th><th className="c">Order</th><th>Exercise</th><th className="c">Sets</th><th className="c">Reps</th>

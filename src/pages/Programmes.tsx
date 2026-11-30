@@ -4,7 +4,8 @@ import { ensureExercise, save, useData } from '../lib/data';
 import { supabase } from '../lib/supabase';
 import { addDays, exName, fmtDate, isSuperset, kg, roundTo, supersetKeys, todayISO } from '../lib/calc';
 import { PHASES, type TemplateItem, type TemplatePhase } from '../lib/types';
-import { Card, ErrorNote, ExerciseInput, OrderLabel } from '../components/ui';
+import { Card, ErrorNote, OrderLabel } from '../components/ui';
+import { EditRow, numOrNull, type RowValues } from '../components/EditRow';
 import { Icon } from '../components/Icon';
 
 function nextMonday(): string {
@@ -27,6 +28,9 @@ export function Programmes() {
   const [start, setStart] = useState(nextMonday());
   const [weights, setWeights] = useState<Record<string, string>>({});
   const [assigned, setAssigned] = useState<string | null>(null);
+  const [editItemId, setEditItemId] = useState<string | null>(null);
+  const [editPhase, setEditPhase] = useState(false);
+  const [phaseForm, setPhaseForm] = useState({ name: '', weeks: '' });
 
   const tpl = data?.templates.find((t) => t.id === tplId) ?? data?.templates[0];
   const phases: TemplatePhase[] = useMemo(() => data && tpl
@@ -76,16 +80,61 @@ export function Programmes() {
 
   const setWeeks = (w: number) => run(() => save(() => supabase.from('template_phases').update({ weeks: w }).eq('id', phase!.id), reload));
 
-  const addItem = () => run(async () => {
+  const itemFields = async (v: RowValues) => {
+    if (!v.exercise.trim() || !v.order.trim()) throw new Error('Choose an exercise and an order (e.g. A1).');
+    return {
+      order_label: v.order.trim().toUpperCase(), exercise_id: await ensureExercise(data, v.exercise),
+      sets: numOrNull(v.sets), reps: v.reps.trim() || null, weekly_increase_kg: numOrNull(v.inc) ?? 0, notes: v.notes.trim() || null,
+    };
+  };
+
+  const addItem = (v: RowValues) => run(async () => {
     if (!phase) return;
-    if (!row.exercise.trim() || !row.order) throw new Error('Type an exercise and an order (e.g. A1).');
-    const exerciseId = await ensureExercise(data, row.exercise);
-    await save(() => supabase.from('template_items').insert({
-      phase_id: phase.id, day: curDay, order_label: row.order.toUpperCase(), exercise_id: exerciseId,
-      sets: row.sets ? Number(row.sets) : null, reps: row.reps || null, weekly_increase_kg: Number(row.inc) || 0, notes: row.notes || null,
-    }), reload);
-    setRow({ ...row, order: '', notes: '' });
+    const f = await itemFields(v);
+    await save(() => supabase.from('template_items').insert({ phase_id: phase.id, day: curDay, ...f }), reload);
+    setRow({ ...row, exercise: v.exercise });
     setExtraDay(0);
+  });
+
+  const saveItem = (id: string, v: RowValues) => run(async () => {
+    const f = await itemFields(v);
+    await save(() => supabase.from('template_items').update(f).eq('id', id), reload);
+    setEditItemId(null);
+  });
+
+  const savePhase = () => run(async () => {
+    if (!phase) return;
+    const weeks = Number(phaseForm.weeks);
+    if (!phaseForm.name.trim()) throw new Error('Give the phase a name.');
+    if (!Number.isInteger(weeks) || weeks < 1 || weeks > 16) throw new Error('Length must be 1 to 16 weeks.');
+    await save(() => supabase.from('template_phases').update({ phase_name: phaseForm.name.trim(), weeks }).eq('id', phase.id), reload);
+    setEditPhase(false);
+  });
+
+  const movePhase = (dir: -1 | 1) => run(async () => {
+    const other = phases[pi + dir];
+    if (!phase || !other) return;
+    // positions are unique per template, so swap through a temporary value
+    const a = phase.position, b = other.position;
+    for (const [id, pos] of [[phase.id, -1], [other.id, a], [phase.id, b]] as [string, number][]) {
+      const { error: e } = await supabase.from('template_phases').update({ position: pos }).eq('id', id);
+      if (e) throw new Error(e.message);
+    }
+    await reload();
+    setPhaseIdx(pi + dir);
+  });
+
+  const renameTemplate = () => run(async () => {
+    if (!tpl) return;
+    const name = window.prompt('Template name', tpl.name);
+    if (!name || name === tpl.name) return;
+    await save(() => supabase.from('templates').update({ name }).eq('id', tpl.id), reload);
+  });
+
+  const deleteTemplate = () => run(async () => {
+    if (!tpl || !window.confirm(`Delete the template "${tpl.name}"? Programmes already assigned to clients are kept.`)) return;
+    await save(() => supabase.from('templates').delete().eq('id', tpl.id), reload);
+    setTplId(null); setPhaseIdx(0);
   });
 
   const delItem = (id: string) => run(() => save(() => supabase.from('template_items').delete().eq('id', id), reload));
@@ -168,7 +217,13 @@ export function Programmes() {
       {tpl && (
         <div className="cols">
           <Card className="col-wide">
-            <div><span className="muted small">Editing template</span><div className="list-name" style={{ fontSize: 24 }}>{tpl.name}</div></div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 8 }}>
+              <div><span className="muted small">Editing template</span><div className="list-name" style={{ fontSize: 24 }}>{tpl.name}</div></div>
+              <div className="row-gap">
+                <button type="button" className="btn small" disabled={busy} onClick={renameTemplate}>Rename</button>
+                <button type="button" className="btn danger small" disabled={busy} onClick={deleteTemplate}><Icon name="trash" size={16} />Delete template</button>
+              </div>
+            </div>
             <h4 className="card-title" style={{ fontSize: 13 }}>Phases, in order</h4>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               {phases.map((p, k) => (
@@ -183,14 +238,28 @@ export function Programmes() {
 
             {phase && (
               <>
-                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, background: 'var(--soft)', borderRadius: 6, padding: '10px 12px' }}>
-                  <strong style={{ color: 'var(--navy)' }}>Phase {pi + 1}: {phase.phase_name}</strong>
-                  <div className="row-gap">
-                    <span className="muted small">Length</span>
-                    <div className="seg">{[4, 6, 8].map((w) => <button type="button" key={w} className={w === phase.weeks ? 'on' : ''} onClick={() => setWeeks(w)}>{w} weeks</button>)}</div>
-                    <button type="button" className="btn danger small" onClick={removePhase}><Icon name="trash" size={16} />Remove</button>
+                {editPhase ? (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 10, background: 'var(--soft)', borderRadius: 6, padding: '10px 12px' }}>
+                    <label className="field">Phase name
+                      <input list="phase-names" value={phaseForm.name} onChange={(e) => setPhaseForm({ ...phaseForm, name: e.target.value })} />
+                      <datalist id="phase-names">{PHASES.map((n) => <option key={n} value={n} />)}</datalist></label>
+                    <label className="field">Length (weeks)
+                      <input type="number" min={1} max={16} style={{ width: 90 }} value={phaseForm.weeks} onChange={(e) => setPhaseForm({ ...phaseForm, weeks: e.target.value })} /></label>
+                    <button type="button" className="btn blue small" disabled={busy} onClick={savePhase}>Save phase</button>
+                    <button type="button" className="btn ghost small" onClick={() => setEditPhase(false)}>Cancel</button>
                   </div>
-                </div>
+                ) : (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, background: 'var(--soft)', borderRadius: 6, padding: '10px 12px' }}>
+                    <strong style={{ color: 'var(--navy)' }}>Phase {pi + 1}: {phase.phase_name} · {phase.weeks} weeks</strong>
+                    <div className="row-gap" style={{ flexWrap: 'wrap' }}>
+                      <div className="seg">{[4, 6, 8].map((w) => <button type="button" key={w} className={w === phase.weeks ? 'on' : ''} onClick={() => setWeeks(w)}>{w} wk</button>)}</div>
+                      <button type="button" className="btn small" onClick={() => { setPhaseForm({ name: phase.phase_name, weeks: String(phase.weeks) }); setEditPhase(true); }}>Edit phase</button>
+                      <button type="button" className="btn ghost small" disabled={busy || pi === 0} onClick={() => movePhase(-1)} aria-label="Move phase earlier">↑</button>
+                      <button type="button" className="btn ghost small" disabled={busy || pi === phases.length - 1} onClick={() => movePhase(1)} aria-label="Move phase later">↓</button>
+                      <button type="button" className="btn danger small" onClick={removePhase}><Icon name="trash" size={16} />Remove</button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="tabs">
                   {days.map((d) => <button type="button" key={d} className={d === curDay ? 'on' : ''} onClick={() => setDay(d)}>Day {d}</button>)}
@@ -201,7 +270,12 @@ export function Programmes() {
                   <table className="t" style={{ minWidth: 640 }}>
                     <thead><tr><th className="c">Order</th><th>Exercise</th><th className="c">Sets</th><th className="c">Reps</th><th className="c">Add each week</th><th>Notes</th><th><span className="sr-only">Remove</span></th></tr></thead>
                     <tbody>
-                      {items.filter((i) => i.day === curDay).map((i) => (
+                      {items.filter((i) => i.day === curDay).map((i) => editItemId === i.id ? (
+                        <EditRow key={i.id} idPrefix={'tpl-' + i.id} busy={busy} names={data.exercises.map((e) => e.name)}
+                          initial={{ order: i.order_label, exercise: exName(data, i.exercise_id), sets: i.sets?.toString() ?? '', reps: i.reps ?? '',
+                            inc: String(i.weekly_increase_kg ?? 0), notes: i.notes ?? '' }}
+                          onSave={(v) => saveItem(i.id, v)} onCancel={() => setEditItemId(null)} />
+                      ) : (
                         <tr key={i.id} className={'plan-row' + (i.order_label.charCodeAt(0) % 2 === 1 ? ' shade' : '')}>
                           <td className="c"><OrderLabel label={i.order_label} superset={isSuperset(ssKeys, i)} /></td>
                           <td style={{ fontWeight: 700 }}>{exName(data, i.exercise_id)}</td>
@@ -209,19 +283,15 @@ export function Programmes() {
                           <td className="c">{i.reps ?? '–'}</td>
                           <td className="c" style={{ color: 'var(--green)', fontWeight: 700 }}>{i.weekly_increase_kg ? `+${kg(i.weekly_increase_kg)} kg` : '–'}</td>
                           <td className="muted">{i.notes}</td>
-                          <td><button type="button" className="btn danger small" aria-label={`Remove ${exName(data, i.exercise_id)}`} onClick={() => delItem(i.id)}><Icon name="trash" size={16} /></button></td>
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            <button type="button" className="btn ghost small" onClick={() => setEditItemId(i.id)}>Edit</button>
+                            <button type="button" className="btn danger small" aria-label={`Remove ${exName(data, i.exercise_id)}`} onClick={() => delItem(i.id)}><Icon name="trash" size={16} /></button>
+                          </td>
                         </tr>
                       ))}
-                      <tr>
-                        <td><input className="inp" style={{ width: 60 }} placeholder="A1" aria-label="Order" value={row.order} onChange={(e) => setRow({ ...row, order: e.target.value })} /></td>
-                        <td><ExerciseInput id="tpl-ex" className="inp" style={{ minWidth: 190 }} value={row.exercise}
-                          names={data.exercises.map((e) => e.name)} onChange={(v) => setRow({ ...row, exercise: v })} /></td>
-                        <td><input className="inp" style={{ width: 56 }} aria-label="Sets" value={row.sets} onChange={(e) => setRow({ ...row, sets: e.target.value })} /></td>
-                        <td><input className="inp" style={{ width: 64 }} aria-label="Reps" value={row.reps} onChange={(e) => setRow({ ...row, reps: e.target.value })} /></td>
-                        <td><input className="inp" style={{ width: 70 }} aria-label="Add each week (kg)" value={row.inc} onChange={(e) => setRow({ ...row, inc: e.target.value })} /></td>
-                        <td><input className="inp" aria-label="Notes" placeholder="Notes" value={row.notes} onChange={(e) => setRow({ ...row, notes: e.target.value })} /></td>
-                        <td><button type="button" className="btn blue small" disabled={busy} onClick={addItem}>Add</button></td>
-                      </tr>
+                      <EditRow key={'new-' + curDay + '-' + items.length} idPrefix="tpl-new" busy={busy} names={data.exercises.map((e) => e.name)}
+                        initial={{ order: '', exercise: '', sets: row.sets, reps: row.reps, inc: row.inc, notes: '' }}
+                        saveLabel="Add" onSave={addItem} />
                     </tbody>
                   </table>
                 </div>
