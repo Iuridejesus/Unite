@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import { bookingsFor, fmtDate, fmtDayTime, latestPackage, packageInfo, todayISO } from '../lib/calc';
 import type { Client } from '../lib/types';
 import { Avatar, Badge, Card, ErrorNote, Kpi } from '../components/ui';
+import { AddClient } from '../components/AddClient';
 import { Icon } from '../components/Icon';
 
 const STEPS: { key: keyof Client; label: string; hint: string; action: string; short: string }[] = [
@@ -22,6 +23,7 @@ export function Onboarding() {
   const [selId, setSelId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ start: '', size: '', goal: '', health: '' });
 
   const list = data ? data.clients
@@ -75,14 +77,16 @@ export function Onboarding() {
       <div className="page-head">
         <div>
           <h1 className="page-title">Client Onboarding</h1>
-          <p className="page-sub">Clients come in from Setmore automatically. Work through each one's next actions.</p>
+          <p className="page-sub">Clients come in from Setmore automatically, or add one yourself. Work through each one's next actions.</p>
         </div>
+        <button type="button" className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" stroke={2.4} />Add client</button>
       </div>
+      {adding && <AddClient onClose={() => setAdding(false)} />}
 
       <div className="grid-kpi">
         <Kpi label="Waiting to onboard" value={waiting} sub="not in the tracker yet" icon="onboard" />
         <Kpi label="Missing contact details" value={missing} sub="no email or no phone in Setmore" icon="alert" tone="red" />
-        <Kpi label="Clients in Setmore" value={data.clients.length} sub="linked to this app" icon="users" />
+        <Kpi label="Clients" value={data.clients.length} sub={`${data.clients.filter((c) => c.source === 'manual').length} added in the app`} icon="users" />
       </div>
       <ErrorNote error={error} />
 
@@ -124,7 +128,8 @@ export function Onboarding() {
               </div>
               <div className="bar" style={{ height: 10 }}><div className="bar-fill" style={{ width: stepsDone(sel.c) / STEPS.length * 100 + '%' }} /></div>
 
-              <h4 className="card-title" style={{ fontSize: 13 }}>From Setmore</h4>
+              <h4 className="card-title" style={{ fontSize: 13 }}>{sel.c.source === 'manual' ? 'Added in the app' : 'From Setmore'}</h4>
+              {sel.c.source === 'manual' && <div className="banner info small">Not in Setmore yet. When they book in Setmore under the same name, their sessions link here automatically.</div>}
               <div className="form-grid" style={{ background: 'var(--soft)', borderRadius: 6, padding: 12, fontSize: 13 }}>
                 <span className="muted">Next session</span><strong>{sel.p.next ? fmtDayTime(sel.p.next.starts_at) : '–'}</strong>
                 <span className="muted">Last session</span><strong>{sel.p.last ? fmtDate(sel.p.last.starts_at) : '–'}</strong>

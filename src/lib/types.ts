@@ -11,6 +11,9 @@ export interface Client {
   has_email: boolean;
   has_phone: boolean;
   setmore_flag: string | null;
+  source: 'setmore' | 'manual';
+  email: string | null;
+  phone: string | null;
   step_contact: boolean;
   step_parq: boolean;
   step_goal: boolean;
